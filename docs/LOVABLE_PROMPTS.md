@@ -48,3 +48,49 @@ Each prompt tells Lovable not to touch the backend, to save credits and avoid it
 > 3. /create step 5 (Settings): limit "Length per scene" to 3–10 seconds (default 5) for now; current video models make short clips.
 > 4. /my-dramas Restore: restore an archived project to "completed" only when `p.master_path` is set (listProjects now returns it), otherwise to "draft". Add `master_path: string | null` to `EngineProjectSummary`.
 > 5. /my-dramas card for a "failed" project: add a "Try again" button that calls `startGeneration({ projectId: p.id })`.
+
+---
+
+# Real data only on built features, "Coming soon" on the rest (2026-12-11)
+
+Run `sql/003_profile_real_data.sql` first. Then paste prompts 8 to 12 in order.
+Built and real: sign-in, Create, My Dramas, Characters, Downloads, Notifications, Profile.
+Coming soon (keep their demo content, greyed out): Home catalogue, Discover, drama pages, player, creator pages,
+search, following, credits/wallet, plans, checkout, Creator Studio, Admin, publishing, voice input.
+
+## 8. Shared "Coming soon" treatment and the app shell
+
+> UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts` or the database.
+> 1. Create `src/components/ComingSoon.tsx` with two exports: `SoonBadge` (small pill "Coming soon", muted gold outline) and `ComingSoon` (a wrapper with an optional `label` that renders its children greyed out: `opacity-50 grayscale pointer-events-none select-none`, `aria-disabled="true"`, with the SoonBadge in the top-right corner). Use it everywhere below.
+> 2. Sidebar and mobile nav: Home, Create with AI, My Dramas, Discover, Profile, Characters stay normal. "Wallet & Credits", "Plans", "Creator Studio" and "Admin" stay visible but greyed with a SoonBadge and are not clickable. "Investor Overview" stays as it is. The "Following" section shows the creators greyed with "Coming soon" instead of links. The "Upgrade to Creator" card is greyed with "Coming soon".
+> 3. Header: the credits pill becomes a greyed, non-clickable pill "Credits · Coming soon" (no number). The search bar is greyed, not clickable, with placeholder "Search · Coming soon". The bell and avatar stay as they are (already real).
+> 4. In `src/routes/__root.tsx`, remove the `setInterval(... tick())` demo generation timer; keep the demo store rehydrate for demo screens.
+
+## 9. Streaming screens marked Coming soon
+
+> UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts` or the database.
+> 1. Home (`/`): at the top, for signed-in users, add a real "Your projects" row using `listProjects()` (up to 10, newest first; poster from `posterUrl` or a gradient with the title; status label; click goes to `/create?project=<id>`), plus the existing "Turn your imagination into a film" banner linking to /create. If the user has no projects show one card "Create your first video". For guests show only the banner. Below that, keep the hero and all catalogue rows (Continue Watching, Trending, Originals, etc.) as they are but wrap them in `ComingSoon` with a heading "Watch · Coming soon" so they are greyed and not clickable.
+> 2. `/discover`, `/drama/$id`, `/watch/$id` and `/creator/$id`: keep the content, but show a banner at the top "Streaming is coming soon. This is a preview." and wrap the page content in `ComingSoon` so nothing is clickable except the browser back and the app navigation.
+
+## 10. Create: remove demo-only bits
+
+> UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts` or the database. In `/create`:
+> 1. Remove the demo credits balance from the step header. In Settings, replace the "Estimated cost … credits" box with a box "Free while in testing. Credits are coming soon." and greyed SoonBadge; the Generate button reads "Generate video" with no credit amount. On the Generate step, change the failed-scene note to "A scene failed. You can retry it." (no credit refund wording).
+> 2. Voice input (mic button): greyed with a "Coming soon" tooltip, not clickable. Keep the prompt idea chips.
+> 3. Final step: keep the video player and Download. Replace the "Who can watch?", rights checkbox and Publish button with a greyed `ComingSoon` block titled "Publish to Geo Access". Add a primary "Go to My Dramas" button and a secondary "Create another" link.
+> 4. Extras: "Subtitles" stays selectable (it is real). "Voiceover", "Music", "Transitions" and "Colour grade" are greyed with SoonBadge and not selectable.
+
+## 11. Profile with real data
+
+> UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts`. Use the supabase client and `useAuth`/`useProfile`. In `/profile`:
+> 1. Header: real display name, email and avatar from `profiles`. Replace the demo stats with `supabase.rpc("my_stats")`: "Projects" (projects), "Videos" (completed), "Characters" (characters). Remove the demo cover image (use the brand gradient).
+> 2. Edit Profile: saves `display_name` to `profiles`, and an avatar upload to the public `avatars` bucket at `<userId>/avatar-<timestamp>.<ext>`, saving its public URL to `profiles.avatar_url`. The header avatar updates after save.
+> 3. Language & region: edits `profiles.languages` and `profiles.genres` (multi-select from the existing LANGUAGES and GENRES lists) and saves them.
+> 4. Privacy and Security: real "Change password" (`supabase.auth.updateUser({ password })`, with confirm field) and "Sign out of all devices" (`supabase.auth.signOut({ scope: "global" })`). "Delete account" greyed Coming soon.
+> 5. "My Downloads" links to `/my-dramas`. "Notifications" links to `/notifications`. Help stays.
+> 6. Credits and Transactions, Membership, Creator Earnings, My List and Watch History: greyed with SoonBadge and not clickable; remove their demo numbers.
+> 7. Remove the "Reset demo data" button and change the footer to "Geo Access AI Video Studio · beta".
+
+## 12. Money and admin screens marked Coming soon
+
+> UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts` or the database. On `/wallet`, `/plans`, `/checkout`, `/studio` and `/admin`: keep the existing demo content but show a banner at the top "Coming soon. This is a preview with sample data." and wrap the page content in `ComingSoon` so buttons and forms can't be used. Remove the demo balance numbers from any toast or header that appears outside these pages.
