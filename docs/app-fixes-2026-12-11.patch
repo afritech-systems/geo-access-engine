@@ -1,0 +1,103 @@
+diff --git a/src/lib/engine.functions.ts b/src/lib/engine.functions.ts
+index 19459fa..13e0949 100644
+--- a/src/lib/engine.functions.ts
++++ b/src/lib/engine.functions.ts
+@@ -321,7 +321,7 @@ export const listProjects = createServerFn({ method: "GET" })
+     const { data, error } = await c.supabase
+       .from("projects")
+       .select(
+-        "id,title,format,genre,language,status,stage,aspect,quality,episodes,poster_path,updated_at,error,scenes(id,status,pct)",
++        "id,title,format,genre,language,status,stage,aspect,quality,episodes,poster_path,master_path,updated_at,error,scenes(id,status,pct)",
+       )
+       .order("updated_at", { ascending: false });
+     if (error) throw new Error(error.message);
+diff --git a/src/server/engine/pipeline.server.ts b/src/server/engine/pipeline.server.ts
+index 89a6476..5228508 100644
+--- a/src/server/engine/pipeline.server.ts
++++ b/src/server/engine/pipeline.server.ts
+@@ -51,21 +51,28 @@ function assertVideoEngine() {
+ }
+ 
+ /** Queue every scene of a draft project on the GPU. */
++/** Start (or resume) a project: queue every scene that has no finished clip, or re-stitch if all are done. */
+ export async function startProject(project: Row, scenes: Row[]) {
+   assertVideoEngine();
++  const pending = scenes.filter((s) => s.status !== "done" || !s.clip_path);
+   await db()
+     .from("projects")
+-    .update({ status: "generating", stage: "video", error: null })
++    .update({ status: "generating", stage: pending.length ? "video" : "render", error: null })
+     .eq("id", project.id);
++  if (!pending.length) {
++    await maybeRender(project.id);
++    return;
++  }
+   await db()
+     .from("scenes")
+     .update({ status: "queued", pct: 0, error: null })
+-    .eq("project_id", project.id);
+-  const results = await Promise.allSettled(
+-    scenes.map((s) => dispatchScene(project, { ...s, attempts: 0 })),
+-  );
++    .in(
++      "id",
++      pending.map((s) => s.id),
++    );
++  const results = await Promise.allSettled(pending.map((s) => dispatchScene(project, s)));
+   const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+-  if (failed.length === scenes.length) {
++  if (failed.length === pending.length) {
+     const msg = String(failed[0]?.reason?.message ?? failed[0]?.reason);
+     await db()
+       .from("projects")
+@@ -75,6 +82,21 @@ export async function startProject(project: Row, scenes: Row[]) {
+   }
+ }
+ 
++/** Every prompt carries the project's visual style, even when the user rewrote it. */
++export function scenePrompt(project: Row, scene: Row): string {
++  const base =
++    scene.video_prompt?.trim() ||
++    [
++      scene.action,
++      scene.location && `Setting: ${scene.location}`,
++      scene.camera && `Camera: ${scene.camera}`,
++    ]
++      .filter(Boolean)
++      .join(". ");
++  const style = String(project.style ?? "").trim();
++  return style && !base.toLowerCase().includes(style.toLowerCase()) ? `${style}. ${base}` : base;
++}
++
+ /** Submit one scene to the GPU endpoint. */
+ export async function dispatchScene(project: Row, scene: Row) {
+   const cfg = assertVideoEngine();
+@@ -85,8 +107,7 @@ export async function dispatchScene(project: Row, scene: Row) {
+     : await characterKeyframe(scene);
+   const input: Record<string, unknown> = {
+     workflow: `${cfg.videoWorkflow}_${keyframe ? "i2v" : "t2v"}`,
+-    prompt:
+-      scene.video_prompt || [scene.action, scene.location, scene.camera].filter(Boolean).join(". "),
++    prompt: scenePrompt(project, scene),
+     seconds: scene.seconds ?? project.seconds_per_scene,
+     aspect: project.aspect,
+     resolution: QUALITY_RES[project.quality] ?? 720,
+@@ -264,7 +285,17 @@ export async function maybeRender(projectId: string) {
+     .order("position");
+   if (!scenes?.length || scenes.some((s: Row) => s.status !== "done" || !s.clip_path)) return;
+   const cfg = engineConfig();
+-  requireEnv("RUNPOD_FFMPEG_ENDPOINT_ID");
++  if (!cfg.ffmpegEndpoint) {
++    await db()
++      .from("projects")
++      .update({
++        status: "failed",
++        stage: null,
++        error: "The video engine is not configured yet: missing secret RUNPOD_FFMPEG_ENDPOINT_ID.",
++      })
++      .eq("id", project.id);
++    return;
++  }
+   const attempt = (project.render_attempt ?? 0) + 1;
+   const masterPath = `${project.owner_id}/${project.id}/master-${attempt}.mp4`;
+   const posterPath = `${project.owner_id}/${project.id}/poster-${attempt}.jpg`;

@@ -37,3 +37,14 @@ Each prompt tells Lovable not to touch the backend, to save credits and avoid it
 ## 6. Notifications
 
 > Make /notifications and the header bell use the `notifications` table for the signed-in user (newest first), with a realtime subscription so new ones appear instantly. Unread count on the bell; clicking marks as read (update `read = true`) and follows `link`. Add "Mark all as read". Do not edit `src/server/`.
+
+---
+
+## 7. Review fixes (2026-12-11)
+
+> Small fixes, UI only. Do not edit `src/server/`, `src/lib/engine.functions.ts` or the database.
+> 1. DownloadDialog: when a download URL is ready, start it with `window.location.assign(url)` instead of opening a new tab, so browsers don't block it as a pop-up after "Preparing your file…". Keep scene clip links as they are.
+> 2. /create step 6 (Generate): when `project.status` is "failed", show `project.error` (if any) under the heading and a "Try again" button that calls `startGeneration({ projectId })`, then refreshes. It resumes only unfinished scenes, or re-assembles the video if every scene is done.
+> 3. /create step 5 (Settings): limit "Length per scene" to 3–10 seconds (default 5) for now; current video models make short clips.
+> 4. /my-dramas Restore: restore an archived project to "completed" only when `p.master_path` is set (listProjects now returns it), otherwise to "draft". Add `master_path: string | null` to `EngineProjectSummary`.
+> 5. /my-dramas card for a "failed" project: add a "Try again" button that calls `startGeneration({ projectId: p.id })`.

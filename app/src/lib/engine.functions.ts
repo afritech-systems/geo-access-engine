@@ -24,7 +24,7 @@ async function ownProject(c: Ctx, projectId: string) {
 
 async function sign(path: string | null | undefined, seconds = 3600) {
   if (!path) return null;
-  const { signedRead } = await import("./engine/pipeline.server");
+  const { signedRead } = await import("@/server/engine/pipeline.server");
   return signedRead(path, seconds).catch(() => null);
 }
 
@@ -50,7 +50,7 @@ export const createProject = createServerFn({ method: "POST" })
   .inputValidator((d: z.input<typeof CreateInput>) => CreateInput.parse(d))
   .handler(async ({ data, context }) => {
     const c = ctx(context);
-    const { planStory } = await import("./engine/openai.server");
+    const { planStory } = await import("@/server/engine/openai.server");
     const { data: libChars } = data.characterIds.length
       ? await c.supabase.from("characters").select("*").in("id", data.characterIds)
       : { data: [] as any[] };
@@ -216,7 +216,7 @@ export const regenerateScript = createServerFn({ method: "POST" })
       .from("scenes")
       .select("id", { count: "exact", head: true })
       .eq("project_id", project.id);
-    const { planStory } = await import("./engine/openai.server");
+    const { planStory } = await import("@/server/engine/openai.server");
     const plan = await planStory({
       idea: project.idea,
       title: project.title,
@@ -276,10 +276,10 @@ export const generateCharacterImage = createServerFn({ method: "POST" })
       .eq("id", data.characterId)
       .maybeSingle();
     if (!ch) throw new Error("Character not found");
-    const { characterPortrait } = await import("./engine/openai.server");
+    const { characterPortrait } = await import("@/server/engine/openai.server");
     const png = await characterPortrait(ch, data.style ?? "Cinematic live action");
     if (!png) return { imageUrl: null, offline: true };
-    const { uploadBytes, signedRead } = await import("./engine/pipeline.server");
+    const { uploadBytes, signedRead } = await import("@/server/engine/pipeline.server");
     const path = `${c.userId}/characters/${ch.id}-${Date.now()}.png`;
     await uploadBytes(path, png, "image/png");
     await c.supabase.from("characters").update({ image_path: path }).eq("id", ch.id);
@@ -321,7 +321,7 @@ export const listProjects = createServerFn({ method: "GET" })
     const { data, error } = await c.supabase
       .from("projects")
       .select(
-        "id,title,format,genre,language,status,stage,aspect,quality,episodes,poster_path,updated_at,error,scenes(id,status,pct)",
+        "id,title,format,genre,language,status,stage,aspect,quality,episodes,poster_path,master_path,updated_at,error,scenes(id,status,pct)",
       )
       .order("updated_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -399,7 +399,7 @@ export const startGeneration = createServerFn({ method: "POST" })
       .eq("project_id", project.id)
       .order("position");
     if (!scenes?.length) throw new Error("Add at least one scene first");
-    const { startProject } = await import("./engine/pipeline.server");
+    const { startProject } = await import("@/server/engine/pipeline.server");
     await startProject(project, scenes);
     return { ok: true, scenes: scenes.length };
   });
@@ -428,7 +428,7 @@ export const retryScene = createServerFn({ method: "POST" })
         .from("scenes")
         .update({ video_prompt: data.prompt })
         .eq("id", scene.id);
-    const { redoScene } = await import("./engine/pipeline.server");
+    const { redoScene } = await import("@/server/engine/pipeline.server");
     await redoScene(project, { ...scene, video_prompt: data.prompt ?? scene.video_prompt });
     return { ok: true };
   });
@@ -450,7 +450,7 @@ export const requestDownload = createServerFn({ method: "POST" })
     const c = ctx(context);
     const project = await ownProject(c, data.projectId);
     if (!project.master_path) throw new Error("This video isn't finished yet");
-    const { ensureExport } = await import("./engine/pipeline.server");
+    const { ensureExport } = await import("@/server/engine/pipeline.server");
     return ensureExport(project, data.resolution, data.format);
   });
 
@@ -466,7 +466,7 @@ export const sceneClipLinks = createServerFn({ method: "GET" })
       .select("position,title,clip_path")
       .eq("project_id", data.projectId)
       .order("position");
-    const { signedRead } = await import("./engine/pipeline.server");
+    const { signedRead } = await import("@/server/engine/pipeline.server");
     return Promise.all(
       (scenes ?? [])
         .filter((s: any) => s.clip_path)
