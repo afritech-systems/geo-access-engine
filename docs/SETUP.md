@@ -18,7 +18,7 @@ Afterwards, ask Lovable once: "Regenerate the Supabase types from the current da
 
 ## 2. Server code (into the Lovable app repo)
 
-Copy these files into the app, same paths:
+Already pushed to the app repo (sceneweaver-collective, commit 6444856) on 2026-12-11, so nothing to copy. For reference, the files are:
 
 | From this repo | To the app |
 |---|---|
