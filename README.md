@@ -4,7 +4,7 @@ Backend workers for Geo Access AI Video Studio. The web app (Lovable, with Lovab
 auth, database, storage and edge functions) calls these workers; nothing here runs inside Lovable.
 
 ```
-Lovable app ──> Lovable Cloud edge functions ──> OpenAI (script, characters, scenes)
+Lovable app ──> server functions (app/, run on Lovable Cloud) ──> OpenAI (script, characters, scenes)
                      │
                      ├──> RunPod Serverless GPU endpoint  (gpu-worker: ComfyUI + LTX-2.5 / Wan 2.2)
                      │        └─ PUTs clip to a signed Lovable Cloud Storage upload URL
@@ -20,11 +20,17 @@ Lovable app ──> Lovable Cloud edge functions ──> OpenAI (script, charact
 | `gpu-worker/workflows/` | ComfyUI API-format templates, exported during the GPU spike |
 | `ffmpeg-worker/` | RunPod CPU handler: `stitch` joins scene clips into a master (normalizes size/fps/audio, music, subtitles, poster) and `export` makes 480/720/1080 MP4, WebM, MOV or GIF |
 | `scripts/spike.py` | Measures real seconds and dollars per clip on an endpoint |
+| `sql/001_engine.sql` | Database for accounts, library, scenes, jobs, assets, downloads, notifications; RLS; private `media` bucket. Run in the Lovable Cloud SQL editor |
+| `app/` | Server code for the Lovable app (TanStack Start server functions + webhook routes), same paths as in the app |
+| `docs/SETUP.md` | How to install the SQL, server code, secrets and cron |
+| `docs/LOVABLE_PROMPTS.md` | UI-only prompts for Lovable, one per screen |
 
 ## Status
 
 - `ffmpeg-worker` tested locally with synthetic clips: stitch (with a silent clip, burned subtitles, poster) and all four export formats work.
 - `gpu-worker` helpers tested locally; full render needs the GPU spike.
+- `sql/001_engine.sql` run twice on Postgres 16 with Supabase stubs; RLS and guard triggers tested (users can't see each other's rows or files, can't fake server-owned status or file paths).
+- `app/` type-checks, lints and builds inside the Lovable app (2026-12-11); the offline script planner runs without an OpenAI key.
 
 ## GPU spike steps
 
